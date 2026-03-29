@@ -1,30 +1,25 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-import app.store as store_module
 from app.schemas import (
-    ApplyReviewResponse,
-    CalculatePointsRequest,
-    CalculatePointsResponse,
-    CreateHelperRequest,
-    HelperResponse,
-    HelperSummaryResponse,
-    LeaderboardEntry,
     ReviewRequest,
+    CalculatePointsRequest,
+    CreateHelperRequest,
 )
 from app.services import (
-    apply_review,
     calculate_points,
+    get_tier,
+    apply_review,
     get_helper_summary,
     get_leaderboard,
-    get_tier,
     new_helper,
 )
 from app.store import helpers_store, seed_helpers
+import app.store as store_module
 
 app = FastAPI(
     title="GuardAI Feedback Points API",
-    description="REST API for helper points, reviews, summaries, and leaderboard.",
+    description="REST API for helper points, reviews, summaries, and leaderboard",
     version="1.0.0",
 )
 
@@ -38,29 +33,29 @@ app.add_middleware(
 
 
 @app.on_event("startup")
-def startup_event() -> None:
+def startup_event():
     if not helpers_store:
         seed_helpers()
 
 
 @app.get("/")
-def root() -> dict:
+def root():
     return {
-        "message": "GuardAI Feedback Points API is running.",
+        "message": "GuardAI Feedback Points API is running",
         "docs": "/docs",
     }
 
 
-@app.post("/calculate-points", response_model=CalculatePointsResponse)
-def calculate_points_api(payload: CalculatePointsRequest) -> dict:
+@app.post("/calculate-points")
+def calculate_points_api(payload: CalculatePointsRequest):
     try:
         return calculate_points(payload.stars, payload.feedback)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/helpers")
-def create_helper(payload: CreateHelperRequest) -> dict:
+def create_helper(payload: CreateHelperRequest):
     helper_id = store_module.next_helper_id
     helper = new_helper(helper_id, payload.name, payload.speciality)
 
@@ -81,7 +76,7 @@ def create_helper(payload: CreateHelperRequest) -> dict:
 
 
 @app.get("/helpers")
-def list_helpers() -> list:
+def list_helpers():
     results = []
     for helper in helpers_store.values():
         results.append(
@@ -97,8 +92,8 @@ def list_helpers() -> list:
     return results
 
 
-@app.get("/helpers/{helper_id}", response_model=HelperResponse)
-def get_helper(helper_id: int) -> dict:
+@app.get("/helpers/{helper_id}")
+def get_helper(helper_id: int):
     helper = helpers_store.get(helper_id)
     if not helper:
         raise HTTPException(status_code=404, detail="Helper not found")
@@ -113,25 +108,26 @@ def get_helper(helper_id: int) -> dict:
     }
 
 
-@app.post("/helpers/{helper_id}/reviews", response_model=ApplyReviewResponse)
-def submit_review(helper_id: int, payload: ReviewRequest) -> dict:
+@app.post("/helpers/{helper_id}/reviews")
+def submit_review(helper_id: int, payload: ReviewRequest):
     helper = helpers_store.get(helper_id)
     if not helper:
         raise HTTPException(status_code=404, detail="Helper not found")
 
     try:
-        return apply_review(
+        result = apply_review(
             helper=helper,
             stars=payload.stars,
             feedback=payload.feedback,
             seeker_name=payload.seeker_name,
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
-@app.get("/helpers/{helper_id}/summary", response_model=HelperSummaryResponse)
-def helper_summary(helper_id: int) -> dict:
+@app.get("/helpers/{helper_id}/summary")
+def helper_summary(helper_id: int):
     helper = helpers_store.get(helper_id)
     if not helper:
         raise HTTPException(status_code=404, detail="Helper not found")
@@ -139,6 +135,6 @@ def helper_summary(helper_id: int) -> dict:
     return get_helper_summary(helper)
 
 
-@app.get("/leaderboard", response_model=list[LeaderboardEntry])
-def leaderboard() -> list:
+@app.get("/leaderboard")
+def leaderboard():
     return get_leaderboard(list(helpers_store.values()))
